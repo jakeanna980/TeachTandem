@@ -1,0 +1,136 @@
+"use client";
+
+import { useState } from "react";
+import { useApp, useActiveStudent } from "@/lib/store";
+import { PageHeader } from "@/components/AppShell";
+import { QuestionCard } from "@/components/QuestionCard";
+import { CodeChip, Pill } from "@/components/Brand";
+import { getTopic } from "@/lib/ced";
+import { generateQuestion } from "@/lib/questions";
+import type { Question } from "@/lib/types";
+
+export default function StudentAssignments() {
+  const { state, recordAttempt } = useApp();
+  const student = useActiveStudent();
+  const mine = state.assignments;
+
+  const [activeId, setActiveId] = useState<string | null>(null);
+  const [queue, setQueue] = useState<string[]>([]);
+  const [idx, setIdx] = useState(0);
+  const [question, setQuestion] = useState<Question | null>(null);
+  const [correct, setCorrect] = useState(0);
+
+  function startAssignment(id: string) {
+    const a = state.assignments.find((x) => x.id === id)!;
+    // 1 question per topic for the mockup
+    const q = a.topicIds.flatMap((t) => [t, t]); // two per topic
+    setQueue(q);
+    setIdx(0);
+    setCorrect(0);
+    setActiveId(id);
+    setQuestion(generateQuestion(q[0]));
+  }
+
+  function next() {
+    const n = idx + 1;
+    if (n >= queue.length) {
+      // finished
+      setQuestion(null);
+      return;
+    }
+    setIdx(n);
+    setQuestion(generateQuestion(queue[n]));
+  }
+
+  if (activeId) {
+    const a = state.assignments.find((x) => x.id === activeId)!;
+    const done = question === null && queue.length > 0;
+    return (
+      <div className="max-w-2xl mx-auto px-5 md:px-8 py-7">
+        <button onClick={() => setActiveId(null)} className="text-sm text-ink-soft hover:text-brand">
+          ← All assignments
+        </button>
+        <h1 className="font-display text-2xl font-700 mt-3 mb-1">{a.title}</h1>
+        <p className="text-sm text-ink-soft mb-5">
+          Question {Math.min(idx + 1, queue.length)} of {queue.length}
+        </p>
+
+        {!done && question && (
+          <QuestionCard
+            question={question}
+            onAnswered={(c) => {
+              recordAttempt(student.id, queue[idx], c);
+              if (c) setCorrect((x) => x + 1);
+            }}
+            onNext={next}
+          />
+        )}
+
+        {done && (
+          <div className="card p-8 text-center pop-in">
+            <div className="text-5xl mb-3">🎯</div>
+            <h2 className="font-display text-2xl font-700 mb-2">Assignment complete</h2>
+            <p className="text-ink-soft mb-1">
+              You scored{" "}
+              <span className="font-700 text-ink">
+                {correct}/{queue.length}
+              </span>{" "}
+              ({Math.round((correct / queue.length) * 100)}%)
+            </p>
+            <p className="text-sm text-ink-soft mb-6">
+              Ms. Rivera can see this result in her gradebook instantly.
+            </p>
+            <button
+              onClick={() => setActiveId(null)}
+              className="bg-brand text-white font-600 px-6 py-3 rounded-xl shadow-pop"
+            >
+              Back to assignments
+            </button>
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  return (
+    <div className="max-w-3xl mx-auto px-5 md:px-8 py-7">
+      <PageHeader title="Assignments" subtitle="Work assigned by your teacher." />
+      <div className="space-y-3">
+        {mine.map((a) => {
+          const res = a.results[student.id];
+          const complete = res?.status === "complete";
+          return (
+            <div key={a.id} className="card p-5 flex items-center gap-4 flex-wrap">
+              <div className="flex-1 min-w-0">
+                <div className="font-display text-lg font-700 text-ink">{a.title}</div>
+                <div className="flex gap-1 mt-2 flex-wrap">
+                  {a.topicIds.map((id) => (
+                    <span key={id} className="flex items-center gap-1">
+                      <CodeChip code={id} />
+                      <span className="text-xs text-ink-soft">{getTopic(id)?.title}</span>
+                    </span>
+                  ))}
+                </div>
+              </div>
+              {complete ? (
+                <div className="text-right">
+                  <Pill tone="good">Completed · {Math.round((res!.score ?? 0) * 100)}%</Pill>
+                </div>
+              ) : (
+                <div className="flex items-center gap-3">
+                  <Pill tone="warn">{a.dueLabel}</Pill>
+                  <button
+                    onClick={() => startAssignment(a.id)}
+                    className="bg-brand hover:bg-brand-dark text-white font-600 text-sm px-5 py-2.5 rounded-xl shadow-pop transition-colors"
+                  >
+                    Start
+                  </button>
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
